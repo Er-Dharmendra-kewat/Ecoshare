@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function Loading({ message = 'Loading fresh data...' }) {
   return (
     <div style={{

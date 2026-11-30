@@ -5,12 +5,15 @@ import {
   chatWithAssistant,
 } from '../controllers/aiController.js';
 import protect from '../middleware/authMiddleware.js';
-import upload from '../middleware/uploadMiddleware.js';
+import { aiUpload } from '../middleware/uploadMiddleware.js';
+import { aiRateLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
-router.post('/image-recognition', protect, upload.single('image'), analyzeImage);
-router.post('/ocr', protect, upload.single('image'), extractOcr);
+router.use(aiRateLimiter);
+
+router.post('/image-recognition', protect, aiUpload.single('image'), analyzeImage);
+router.post('/ocr', protect, aiUpload.single('image'), extractOcr);
 router.post('/chat', protect, chatWithAssistant);
 
 export default router;

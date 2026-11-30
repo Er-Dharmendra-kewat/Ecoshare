@@ -1,3 +1,5 @@
+import Donation from '../models/Donation.js';
+
 export const getDonations = async (req, res) => {
   try {
     return res.status(200).json({ donations: [] });
@@ -17,7 +19,28 @@ export const getDonationById = async (req, res) => {
 
 export const createDonation = async (req, res) => {
   try {
-    return res.status(201).json({ message: 'Donation created successfully', donation: req.body });
+    const {
+      title,
+      description,
+      category,
+      quantity,
+      expiryDate,
+      images,
+      location,
+    } = req.body;
+
+    const donation = await Donation.create({
+      donor: req.user.id,
+      title,
+      description,
+      category,
+      quantity,
+      expiryDate,
+      images,
+      location,
+    });
+
+    return res.status(201).json({ message: 'Donation created successfully', donation });
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }

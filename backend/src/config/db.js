@@ -1,14 +1,13 @@
-import mongoose from 'mongoose';
-import config from './env.js';
+const mongoose = require("mongoose");
 
-export const connectDB = async () => {
+const connectDB = async () => {
   try {
-    const conn = await mongoose.connect(config.mongoUri);
-    console.log(`MongoDB Connected: ${conn.connection.host}`);
-  } catch (error) {
-    console.error(`Database connection error: ${error.message}`);
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log("MongoDB connected");
+  } catch (err) {
+    console.error(err);
     process.exit(1);
   }
 };
 
-export default connectDB;
+module.exports = connectDB;

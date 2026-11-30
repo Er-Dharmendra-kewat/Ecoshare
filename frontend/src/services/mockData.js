@@ -432,11 +432,11 @@ export const mockStore = {
     const freshness = Math.floor(Math.random() * 8) + 91; // 91% - 98%
     const grade = freshness >= 95 ? 'A+' : freshness >= 90 ? 'A' : 'B+';
     
-    let detected = ['Perishable Nutrition'];
-    if (category === 'prepared_food') detected = ['Sealed Entrees', 'Hot/Cold Portioned Meals', 'Balanced Nutrients'];
-    else if (category === 'fresh_produce') detected = ['Fresh Greens', 'High Vitamin Content', 'Organic Quality'];
-    else if (category === 'bakery') detected = ['Artisan Loaves', 'Oven Fresh Grains', 'Dry Packed'];
-    else detected = ['Pantry Staples', 'Hermetically Sealed', 'Long Shelf Life'];
+    const detected = {
+      prepared_food: ['Sealed Entrees', 'Hot/Cold Portioned Meals', 'Balanced Nutrients'],
+      fresh_produce: ['Fresh Greens', 'High Vitamin Content', 'Organic Quality'],
+      bakery: ['Artisan Loaves', 'Oven Fresh Grains', 'Dry Packed'],
+    }[category] || ['Pantry Staples', 'Hermetically Sealed', 'Long Shelf Life'];
 
     return {
       freshnessScore: freshness,

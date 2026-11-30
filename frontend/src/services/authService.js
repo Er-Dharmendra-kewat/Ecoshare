@@ -1,18 +1,14 @@
-import api from './api';
+import api from "./api.js";
 
 export const authService = {
-  login: async (credentials) => {
-    return api.post('/auth/login', credentials);
-  },
-  register: async (userData) => {
-    return api.post('/auth/register', userData);
-  },
-  getCurrentUser: async () => {
-    return api.get('/auth/me');
-  },
-  logout: () => {
-    localStorage.removeItem('token');
-  },
+  login: (credentials) => api.post("/auth/login", credentials),
+  register: (userData) => api.post("/auth/register", userData),
+  getCurrentUser: () => api.get("/auth/me"),
+  logout: () => api.post("/auth/logout"),
+  requestPasswordReset: (email) =>
+    api.post("/auth/forgot-password", { email }),
+  resetPassword: (token, password) =>
+    api.post(`/auth/reset-password/${encodeURIComponent(token)}`, { password }),
 };
 
 export default authService;

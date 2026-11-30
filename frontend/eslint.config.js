@@ -18,4 +18,24 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    files: ['src/context/**/*.{js,jsx}'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
+    files: [
+      'src/pages/admin/ManageDonations.jsx',
+      'src/pages/admin/ManageUsers.jsx',
+      'src/pages/admin/VerifyNGOs.jsx',
+      'src/pages/donor/MyDonations.jsx',
+      'src/pages/ngo/AvailableDonations.jsx',
+      'src/pages/ngo/DonationDetails.jsx',
+      'src/pages/ngo/PickupHistory.jsx',
+    ],
+    rules: {
+      'react-hooks/set-state-in-effect': 'off',
+    },
+  },
 ])

@@ -1,92 +1,203 @@
-import React from 'react';
-import { useLocation, matchPath, Link } from '../context/RouterContext';
-import ProtectedRoute from '../components/ProtectedRoute';
+/**
+ * App Routes — now uses react-router-dom Routes/Route with ProtectedRoute.
+ */
+import { Routes, Route, Navigate } from "../context/RouterContext.jsx";
+import ProtectedRoute from "../components/ProtectedRoute.jsx";
 
-// Public Pages
-import Home from '../pages/Home';
-import About from '../pages/About';
-import Login from '../pages/Login';
-import Register from '../pages/Register';
+// Public pages
+import Home from "../pages/Home.jsx";
+import Login from "../pages/Login.jsx";
+import Register from "../pages/Register.jsx";
+import ForgotPassword from "../pages/ForgotPassword.jsx";
+import ResetPassword from "../pages/ResetPassword.jsx";
 
-// Donor Pages
-import DonorDashboard from '../pages/donor/DonorDashboard';
-import CreateDonation from '../pages/donor/CreateDonation';
-import ReviewDonation from '../pages/donor/ReviewDonation';
-import MyDonations from '../pages/donor/MyDonations';
-import DonorDonationDetails from '../pages/donor/DonationDetails';
+// Donor pages
+import DonorDashboard from "../pages/donor/DonorDashboard.jsx";
+import MyDonations from "../pages/donor/MyDonations.jsx";
+import CreateDonation from "../pages/donor/CreateDonation.jsx";
+import EditDonation from "../pages/donor/EditDonation.jsx";
+import ReviewDonation from "../pages/donor/ReviewDonation.jsx";
+import DonorDonationDetails from "../pages/donor/DonationDetails.jsx";
 
-// NGO Pages
-import NGODashboard from '../pages/ngo/NGODashboard';
-import AvailableDonations from '../pages/ngo/AvailableDonations';
-import NGODonationDetails from '../pages/ngo/DonationDetails';
-import AIChat from '../pages/ngo/AIChat';
-import PickupDetails from '../pages/ngo/PickupDetails';
-import PickupHistory from '../pages/ngo/PickupHistory';
+// NGO pages
+import NGODashboard from "../pages/ngo/NGODashboard.jsx";
+import AvailableDonations from "../pages/ngo/AvailableDonations.jsx";
+import NGODonationDetails from "../pages/ngo/DonationDetails.jsx";
+import AIChat from "../pages/ngo/AIChat.jsx";
+import PickupHistory from "../pages/ngo/PickupHistory.jsx";
+import PickupDetails from "../pages/ngo/PickupDetails.jsx";
 
-// Admin Pages
-import AdminDashboard from '../pages/admin/AdminDashboard';
-import ManageUsers from '../pages/admin/ManageUsers';
-import VerifyNGOs from '../pages/admin/VerifyNGOs';
-import ManageDonations from '../pages/admin/ManageDonations';
+// Admin pages
+import AdminDashboard from "../pages/admin/AdminDashboard.jsx";
+import VerifyNGOs from "../pages/admin/VerifyNGOs.jsx";
+import ManageUsers from "../pages/admin/ManageUsers.jsx";
+import ManageDonations from "../pages/admin/ManageDonations.jsx";
 
-const ROUTE_CONFIG = [
-  // Public
-  { pattern: '/', component: Home },
-  { pattern: '/about', component: About },
-  { pattern: '/login', component: Login },
-  { pattern: '/register', component: Register },
-
-  // Donor (Protected)
-  { pattern: '/donor/dashboard', component: DonorDashboard, roles: ['donor'] },
-  { pattern: '/donor/create', component: CreateDonation, roles: ['donor'] },
-  { pattern: '/donor/review', component: ReviewDonation, roles: ['donor'] },
-  { pattern: '/donor/my-donations', component: MyDonations, roles: ['donor'] },
-  { pattern: '/donor/donations/:id', component: DonorDonationDetails, roles: ['donor', 'admin'] },
-
-  // NGO (Protected)
-  { pattern: '/ngo/dashboard', component: NGODashboard, roles: ['ngo'] },
-  { pattern: '/ngo/available', component: AvailableDonations }, // accessible to browse
-  { pattern: '/ngo/donations/:id', component: NGODonationDetails },
-  { pattern: '/ngo/ai-chat', component: AIChat, roles: ['ngo', 'donor', 'admin'] },
-  { pattern: '/ngo/pickup/:id', component: PickupDetails, roles: ['ngo', 'admin'] },
-  { pattern: '/ngo/history', component: PickupHistory, roles: ['ngo'] },
-
-  // Admin (Protected)
-  { pattern: '/admin/dashboard', component: AdminDashboard, roles: ['admin'] },
-  { pattern: '/admin/users', component: ManageUsers, roles: ['admin'] },
-  { pattern: '/admin/verify-ngos', component: VerifyNGOs, roles: ['admin'] },
-  { pattern: '/admin/donations', component: ManageDonations, roles: ['admin'] },
-];
+// 404
+function NotFound() {
+  return (
+    <div className="container text-center py-5">
+      <div className="display-4 mb-3">🍂</div>
+      <h2 className="fw-bold">404 — Page Not Found</h2>
+      <p className="text-muted">That page doesn't exist on EcoShare AI.</p>
+      <a href="/" className="btn btn-success mt-2">
+        Go Home
+      </a>
+    </div>
+  );
+}
 
 export default function AppRoutes() {
-  const { pathname } = useLocation();
-
-  for (const route of ROUTE_CONFIG) {
-    const match = matchPath(route.pattern, pathname);
-    if (match) {
-      const Component = route.component;
-      if (route.roles && route.roles.length > 0) {
-        return (
-          <ProtectedRoute allowedRoles={route.roles}>
-            <Component />
-          </ProtectedRoute>
-        );
-      }
-      return <Component />;
-    }
-  }
-
-  // 404 Not Found Page
   return (
-    <div className="card" style={{ maxWidth: '520px', margin: '4rem auto', textAlign: 'center', padding: '3rem' }}>
-      <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🍂</div>
-      <h2 style={{ fontSize: '1.75rem', fontWeight: 800, marginBottom: '0.5rem' }}>Page Not Found</h2>
-      <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>
-        The route <code>{pathname}</code> does not exist on this platform.
-      </p>
-      <Link to="/" className="btn btn-primary">
-        Return to Home
-      </Link>
-    </div>
+    <Routes>
+      {/* ── Public ───────────────────────────────────────────── */}
+      <Route path="/" element={<Home />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+
+      {/* ── Donor (authenticated + role=donor) ───────────────── */}
+      <Route
+        path="/donor/dashboard"
+        element={
+          <ProtectedRoute role="donor">
+            <DonorDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/donor/my-donations"
+        element={
+          <ProtectedRoute role="donor">
+            <MyDonations />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/donor/create"
+        element={
+          <ProtectedRoute role="donor">
+            <CreateDonation />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/donor/review"
+        element={
+          <ProtectedRoute role="donor">
+            <ReviewDonation />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/donor/donations/:id"
+        element={
+          <ProtectedRoute role="donor">
+            <DonorDonationDetails />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/donor/donations/:id/edit"
+        element={
+          <ProtectedRoute role="donor">
+            <EditDonation />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ── NGO (authenticated + role=ngo) ───────────────────── */}
+      <Route
+        path="/ngo/dashboard"
+        element={
+          <ProtectedRoute role="ngo">
+            <NGODashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/ngo/available"
+        element={
+          <ProtectedRoute role="ngo">
+            <AvailableDonations />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/ngo/donations/:id"
+        element={
+          <ProtectedRoute role="ngo">
+            <NGODonationDetails />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/ngo/ai-chat"
+        element={
+          <ProtectedRoute role="ngo">
+            <AIChat />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/ngo/pickups"
+        element={
+          <ProtectedRoute role="ngo">
+            <PickupHistory />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/ngo/pickup/:id"
+        element={
+          <ProtectedRoute role="ngo">
+            <PickupDetails />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ── Admin (authenticated + role=admin) ───────────────── */}
+      <Route
+        path="/admin/dashboard"
+        element={
+          <ProtectedRoute role="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/ngos"
+        element={
+          <ProtectedRoute role="admin">
+            <VerifyNGOs />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <ProtectedRoute role="admin">
+            <ManageUsers />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/donations"
+        element={
+          <ProtectedRoute role="admin">
+            <ManageDonations />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Convenience redirects for short URLs */}
+      <Route path="/donor" element={<Navigate to="/donor/dashboard" replace />} />
+      <Route path="/ngo" element={<Navigate to="/ngo/dashboard" replace />} />
+      <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+
+      {/* 404 catch-all */}
+      <Route path="*" element={<NotFound />} />
+    </Routes>
   );
 }

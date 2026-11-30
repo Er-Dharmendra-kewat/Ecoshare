@@ -1,164 +1,245 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from '../../context/RouterContext';
-import { useAuth } from '../../context/AuthContext';
-import donationService from '../../services/donationService';
-import Loading from '../../components/Loading';
+import { useEffect, useState } from "react";
+import { Link, useParams } from "../../context/RouterContext.jsx";
+import donationService from "../../services/donationService.js";
+import PickupMap from "../../components/PickupMap.jsx";
+import { getAssetUrl } from "../../services/api.js";
+
+const STATUS_BADGE = {
+  available: "success",
+  claimed: "primary",
+  collected: "secondary",
+  expired: "danger",
+};
 
 export default function NGODonationDetails() {
-  const { id } = useParams('/ngo/donations/:id');
-  const navigate = useNavigate();
-  const { user } = useAuth();
+  const { id } = useParams();
   const [donation, setDonation] = useState(null);
-  const [claiming, setClaiming] = useState(false);
+  const [travel, setTravel] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [acting, setActing] = useState(false);
+  const [error, setError] = useState("");
+  const [travelError, setTravelError] = useState("");
+  const [origin, setOrigin] = useState(null);
+  const [locating, setLocating] = useState(false);
 
-  useEffect(() => {
-    if (id) {
-      donationService.getDonationById(id)
-        .then((data) => {
-          setDonation(data);
-          setLoading(false);
-        })
-        .catch((err) => {
-          console.error(err);
-          setLoading(false);
-        });
-    }
-  }, [id]);
-
-  const handleClaim = async () => {
-    setClaiming(true);
+  const load = async (coords) => {
+    setLoading(true);
+    setError("");
     try {
-      const res = await donationService.claimDonation(
-        donation.id,
-        user || { id: 'user-ngo-1', name: 'Marcus Vance', organization: 'Green Earth Outreach' }
-      );
-      navigate(`/ngo/pickup/${res.pickup.id}`);
+      const res = await donationService.getDonationById(id);
+      setDonation(res.donation);
+      const dest = res.donation.location?.coordinates;
+      const params = {};
+      if (coords) {
+        params.latitude = coords.lat;
+        params.longitude = coords.lng;
+      }
+      try {
+        const travelRes = await donationService.getTravelInfo(id, params);
+        setTravel(travelRes.travel);
+        setTravelError("");
+        if (
+          travelRes.travel?.origin &&
+          dest &&
+          (dest[0] !== 0 || dest[1] !== 0)
+        ) {
+          setOrigin({
+            lat: travelRes.travel.origin.latitude,
+            lng: travelRes.travel.origin.longitude,
+          });
+        }
+      } catch (travelRequestError) {
+        setTravel(null);
+        setTravelError(travelRequestError.message);
+      }
     } catch (err) {
-      console.error(err);
-      setClaiming(false);
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  if (loading) return <Loading message="Loading donation specifications..." />;
-  if (!donation) {
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => load({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => load(null)
+      );
+    } else {
+      load(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const handleUseLocation = () => {
+    if (!navigator.geolocation) {
+      setTravelError("Location access is not supported by this browser.");
+      return;
+    }
+    setLocating(true);
+    setTravelError("");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        load({ lat: pos.coords.latitude, lng: pos.coords.longitude }).finally(() =>
+          setLocating(false)
+        );
+      },
+      () => {
+        setTravelError("Could not read your location. Allow location access and try again.");
+        setLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+    );
+  };
+
+  const handleClaim = async () => {
+    if (!window.confirm("Claim this donation? Other NGOs will no longer see it as available.")) return;
+    setActing(true);
+    try {
+      const res = await donationService.claimDonation(id);
+      setDonation(res.donation);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const handleCollect = async () => {
+    setActing(true);
+    try {
+      const res = await donationService.collectDonation(id);
+      setDonation(res.donation);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setActing(false);
+    }
+  };
+
+  if (loading) {
     return (
-      <div className="card" style={{ maxWidth: '500px', margin: '3rem auto', textAlign: 'center' }}>
-        <h2>Donation Not Found</h2>
-        <p style={{ color: 'var(--text-muted)', margin: '1rem 0' }}>The requested donation could not be located.</p>
-        <button onClick={() => navigate('/ngo/available')} className="btn btn-secondary">
-          Back to Available Donations
-        </button>
+      <div className="container py-5 text-center">
+        <div className="spinner-border text-success" />
       </div>
     );
   }
 
-  const freshness = donation.aiAnalysis?.freshnessScore || 92;
+  if (error && !donation) {
+    return (
+      <div className="container py-5">
+        <div className="alert alert-danger">{error}</div>
+        <Link to="/ngo/available">Back</Link>
+      </div>
+    );
+  }
+
+  const destCoords = donation.location?.coordinates;
+  const dest =
+    destCoords && (destCoords[0] !== 0 || destCoords[1] !== 0)
+      ? { lat: destCoords[1], lng: destCoords[0] }
+      : null;
 
   return (
-    <div className="page-container" style={{ maxWidth: '920px', margin: '0 auto' }}>
-      <div className="page-header">
-        <div>
-          <button
-            onClick={() => navigate('/ngo/available')}
-            className="btn btn-secondary btn-sm"
-            style={{ marginBottom: '0.75rem' }}
-          >
-            ← Back to Food Feed
-          </button>
-          <h1 className="page-title">{donation.title}</h1>
-          <p className="page-subtitle">
-            Donated by <strong>{donation.donorName}</strong> • {donation.location?.distance || 'Nearby'}.
-          </p>
-        </div>
-        <div>
-          <span className={`badge ${donation.status === 'available' ? 'badge-green' : 'badge-blue'}`}>
-            Status: {donation.status.toUpperCase()}
-          </span>
-        </div>
-      </div>
+    <div className="container py-5">
+      <Link to="/ngo/available" className="text-success fw-semibold text-decoration-none">
+        ← Browse donations
+      </Link>
 
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        <div className="card">
-          <img
-            src={donation.images?.[0] || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600&auto=format&fit=crop&q=80'}
-            alt={donation.title}
-            style={{ width: '100%', height: '260px', objectFit: 'cover', borderRadius: 'var(--radius-md)', marginBottom: '1.25rem' }}
-          />
+      {error && <div className="alert alert-danger mt-3">{error}</div>}
+      {travelError && <div className="alert alert-warning mt-3">{travelError}</div>}
 
-          <h3 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '0.5rem' }}>Donation Overview</h3>
-          <p style={{ color: 'var(--text-main)', fontSize: '0.95rem', lineHeight: 1.6, marginBottom: '1.25rem' }}>
-            {donation.description || 'Surplus wholesome food packaged for prompt community redistribution.'}
-          </p>
-
-          <div style={{ background: 'var(--bg-main)', padding: '1rem', borderRadius: 'var(--radius-md)', display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem' }}>
-            <div><strong>📦 Total Quantity:</strong> {donation.quantity}</div>
-            <div><strong>📍 Address:</strong> {donation.location?.address}</div>
-            <div><strong>⏳ Urgency:</strong> {donation.aiAnalysis?.ocrExtractedDate || 'Pick up today'}</div>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          {/* AI Inspection Card */}
-          <div className="card ai-badge-box" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <div className="ai-icon-pulse">✨</div>
-              <h4 style={{ fontWeight: 800, fontSize: '1rem' }}>AI Quality & Safety Certificate</h4>
-            </div>
-
-            <div style={{ width: '100%', marginTop: '0.75rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '0.35rem' }}>
-                <span>Freshness Confidence:</span>
-                <strong>{freshness}% ({donation.aiAnalysis?.qualityGrade || 'A'})</strong>
-              </div>
-              <div className="freshness-meter" style={{ height: '8px' }}>
-                <div
-                  className="freshness-meter-fill"
-                  style={{ width: `${freshness}%`, backgroundColor: '#10b981' }}
-                />
-              </div>
-            </div>
-
-            <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
-              <strong>Visual Ingredients Detected:</strong> {donation.aiAnalysis?.detectedItems?.join(', ') || 'Wholesome Food'}
-            </p>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-main)' }}>
-              <strong>Thermal Requirement:</strong> {donation.aiAnalysis?.temperatureRequirement || 'Keep refrigerated'}
-            </p>
-          </div>
-
-          {/* Claim Action Box */}
-          <div className="card">
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '0.5rem' }}>Claim & Dispatch</h3>
-            <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
-              Claiming this donation reserves the surplus for your NGO and generates an optimized cold-chain pickup schedule with turn-by-turn navigation.
-            </p>
-
-            {donation.status === 'available' ? (
-              <button
-                onClick={handleClaim}
-                disabled={claiming}
-                className="btn btn-primary btn-lg"
-                style={{ width: '100%' }}
-              >
-                {claiming ? 'Reserving Food...' : '✓ Claim This Donation Now'}
-              </button>
+      <div className="card border-0 shadow-sm mt-3 overflow-hidden">
+        <div className="row g-0">
+          <div className="col-md-5 bg-light">
+            {donation.imageUrl ? (
+              <img
+                src={getAssetUrl(donation.imageUrl)}
+                alt={donation.title}
+                className="w-100 h-100"
+                style={{ objectFit: "cover", maxHeight: "420px" }}
+              />
             ) : (
-              <div style={{ textAlign: 'center', padding: '0.5rem', color: 'var(--primary)', fontWeight: 700 }}>
-                ✓ Claimed by {donation.claimedByName || 'Green Earth Outreach'}
+              <div className="p-5 text-center text-muted">📦 No photo</div>
+            )}
+          </div>
+          <div className="col-md-7 p-4">
+            <div className="d-flex gap-2 mb-2">
+              <span className="badge bg-light text-dark border text-capitalize">{donation.category}</span>
+              <span className={`badge bg-${STATUS_BADGE[donation.status]} text-capitalize`}>
+                {donation.status}
+              </span>
+            </div>
+            <h1 className="h3 fw-bold">{donation.title}</h1>
+            <p className="text-muted">{donation.description}</p>
+            <ul className="list-unstyled">
+              {donation.quantity && <li><strong>Quantity:</strong> {donation.quantity}</li>}
+              {donation.itemType && <li><strong>Item type:</strong> {donation.itemType}</li>}
+              {donation.expiryDate && (
+                <li><strong>Expiry:</strong> {new Date(donation.expiryDate).toLocaleDateString()}</li>
+              )}
+              <li><strong>Pickup:</strong> {donation.pickupAddress}</li>
+              {donation.donor && (
+                <li>
+                  <strong>Donor:</strong> {donation.donor.name}
+                  {donation.donor.phone ? ` · ${donation.donor.phone}` : ""}
+                </li>
+              )}
+            </ul>
+
+            {travel && (
+              <div className="alert alert-success py-2">
+                <strong>{travel.distanceText}</strong> · {travel.durationText}
+                {travel.provider === "estimate" && (
+                  <span className="small d-block">Straight-line estimate (add GOOGLE_MAPS_SERVER_KEY for live traffic).</span>
+                )}
               </div>
             )}
+            {!origin && (
+              <button
+                type="button"
+                className="btn btn-outline-success btn-sm mb-3"
+                onClick={handleUseLocation}
+                disabled={locating}
+              >
+                {locating ? "Locating..." : "Use my location for route"}
+              </button>
+            )}
 
-            <button
-              onClick={() => navigate('/ngo/ai-chat')}
-              className="btn btn-secondary"
-              style={{ width: '100%', marginTop: '0.75rem' }}
-            >
-              💬 Ask AI Assistant About This Food
-            </button>
+            <div className="d-flex gap-2 flex-wrap">
+              {donation.status === "available" && (
+                <button className="btn btn-primary" onClick={handleClaim} disabled={acting}>
+                  {acting ? "Claiming..." : "Claim donation"}
+                </button>
+              )}
+              {donation.status === "claimed" && (
+                <button className="btn btn-success" onClick={handleCollect} disabled={acting}>
+                  {acting ? "Saving..." : "Mark collected"}
+                </button>
+              )}
+              {travel?.googleMapsUrl && (
+                <a
+                  className="btn btn-outline-success"
+                  href={travel.googleMapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Google Maps
+                </a>
+              )}
+            </div>
           </div>
         </div>
       </div>
+
+      {origin && dest && (
+        <div className="card border-0 shadow-sm mt-4">
+          <div className="card-body">
+            <h2 className="h5 fw-bold mb-3">Pickup route</h2>
+            <PickupMap origin={origin} destination={dest} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

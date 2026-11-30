@@ -1,144 +1,138 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from '../../context/RouterContext';
-import donationService from '../../services/donationService';
+import { useCallback, useEffect, useState } from "react";
+import adminService from "../../services/adminService.js";
+
+const STATUS_BADGE = {
+  available: "success",
+  claimed: "primary",
+  collected: "secondary",
+  expired: "danger",
+};
 
 export default function ManageDonations() {
-  const navigate = useNavigate();
   const [donations, setDonations] = useState([]);
-  const [filterStatus, setFilterStatus] = useState('all');
-  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState("");
+  const [category, setCategory] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = {};
+      if (status) params.status = status;
+      if (category) params.category = category;
+      const res = await adminService.getDonations(params);
+      setDonations(res.donations || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [status, category]);
 
   useEffect(() => {
-    donationService.getAllDonations().then((data) => {
-      setDonations(data);
-      setLoading(false);
-    });
-  }, []);
+    load();
+  }, [load]);
 
-  const filtered = donations.filter((d) => {
-    const matchesStatus = filterStatus === 'all' || d.status === filterStatus;
-    const matchesSearch =
-      !search ||
-      d.title.toLowerCase().includes(search.toLowerCase()) ||
-      d.donorName?.toLowerCase().includes(search.toLowerCase()) ||
-      d.category?.toLowerCase().includes(search.toLowerCase());
-    return matchesStatus && matchesSearch;
-  });
+  const expireNow = async () => {
+    try {
+      const res = await adminService.expireDonations();
+      setMessage(res.message);
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const remove = async (id, title) => {
+    if (!window.confirm(`Delete "${title}"?`)) return;
+    try {
+      await adminService.deleteDonation(id);
+      setDonations((prev) => prev.filter((d) => d._id !== id));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   return (
-    <div className="page-container">
-      <div className="page-header">
+    <div className="container py-5">
+      <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
-          <button
-            onClick={() => navigate('/admin/dashboard')}
-            className="btn btn-secondary btn-sm"
-            style={{ marginBottom: '0.75rem' }}
-          >
-            ← Back to Admin Overview
-          </button>
-          <h1 className="page-title">Global Food Donations Audit</h1>
-          <p className="page-subtitle">
-            Inspect platform-wide food listings, AI verification scores, and redistribution statuses.
-          </p>
+          <h1 className="h3 fw-bold mb-0">All donations</h1>
+          <p className="text-muted mb-0">Monitor listings and run the food-expiry sweep.</p>
         </div>
+        <button className="btn btn-outline-danger btn-sm" onClick={expireNow}>
+          Mark expired food now
+        </button>
       </div>
 
-      <div className="filters-bar">
-        <div className="tabs" style={{ borderBottom: 'none' }}>
-          <button
-            className={`tab-button ${filterStatus === 'all' ? 'active' : ''}`}
-            onClick={() => setFilterStatus('all')}
-          >
-            All Items ({donations.length})
-          </button>
-          <button
-            className={`tab-button ${filterStatus === 'available' ? 'active' : ''}`}
-            onClick={() => setFilterStatus('available')}
-          >
-            Available ({donations.filter((d) => d.status === 'available').length})
-          </button>
-          <button
-            className={`tab-button ${filterStatus === 'claimed' ? 'active' : ''}`}
-            onClick={() => setFilterStatus('claimed')}
-          >
-            Claimed ({donations.filter((d) => d.status === 'claimed').length})
-          </button>
-          <button
-            className={`tab-button ${filterStatus === 'completed' ? 'active' : ''}`}
-            onClick={() => setFilterStatus('completed')}
-          >
-            Completed ({donations.filter((d) => d.status === 'completed').length})
-          </button>
-        </div>
+      {message && <div className="alert alert-success">{message}</div>}
+      {error && <div className="alert alert-danger">{error}</div>}
 
-        <div style={{ minWidth: '240px' }}>
-          <input
-            type="text"
-            placeholder="Search items, donors, or categories..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="form-control"
-            style={{ padding: '0.45rem 0.8rem', fontSize: '0.875rem' }}
-          />
-        </div>
+      <div className="d-flex gap-2 mb-3">
+        <select className="form-select w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">All statuses</option>
+          <option value="available">Available</option>
+          <option value="claimed">Claimed</option>
+          <option value="collected">Collected</option>
+          <option value="expired">Expired</option>
+        </select>
+        <select className="form-select w-auto" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          <option value="food">Food</option>
+          <option value="clothes">Clothes</option>
+          <option value="books">Books</option>
+          <option value="furniture">Furniture</option>
+          <option value="electronics">Electronics</option>
+          <option value="other">Other</option>
+        </select>
       </div>
 
       {loading ? (
-        <p style={{ color: 'var(--text-muted)' }}>Auditing platform records...</p>
-      ) : filtered.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-          <p style={{ color: 'var(--text-muted)' }}>No donation items found matching filters.</p>
+        <div className="text-center py-5">
+          <div className="spinner-border text-success" />
         </div>
       ) : (
-        <div className="table-container">
-          <table className="data-table">
-            <thead>
+        <div className="table-responsive">
+          <table className="table table-hover align-middle">
+            <thead className="table-light">
               <tr>
-                <th>Food Item</th>
+                <th>Title</th>
                 <th>Category</th>
-                <th>Donor Partner</th>
-                <th>Quantity</th>
-                <th>AI Quality</th>
                 <th>Status</th>
-                <th>Claimed NGO</th>
-                <th>Action</th>
+                <th>Donor</th>
+                <th>Claimed by</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((item) => (
-                <tr key={item.id}>
+              {donations.map((d) => (
+                <tr key={d._id}>
                   <td>
-                    <strong>{item.title}</strong>
+                    <strong>{d.title}</strong>
+                    <div className="small text-muted">{d.pickupAddress}</div>
                   </td>
+                  <td className="text-capitalize">{d.category}</td>
                   <td>
-                    <span className="badge badge-gray">{item.category}</span>
+                    <span className={`badge bg-${STATUS_BADGE[d.status]} text-capitalize`}>{d.status}</span>
                   </td>
-                  <td>{item.donorName}</td>
-                  <td>{item.quantity}</td>
-                  <td>
-                    <span style={{ fontWeight: 700, color: 'var(--primary)' }}>
-                      {item.aiAnalysis?.freshnessScore || 92}% ({item.aiAnalysis?.qualityGrade || 'A'})
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`badge ${item.status === 'available' ? 'badge-green' : item.status === 'claimed' ? 'badge-blue' : 'badge-gray'}`}>
-                      {item.status.toUpperCase()}
-                    </span>
-                  </td>
-                  <td>{item.claimedByName || '—'}</td>
+                  <td>{d.donor?.name || "—"}</td>
+                  <td>{d.claimedBy?.organizationName || d.claimedBy?.name || "—"}</td>
                   <td>
                     <button
-                      onClick={() => navigate(`/donor/donations/${item.id}`)}
-                      className="btn btn-secondary btn-sm"
+                      className="btn btn-outline-danger btn-sm"
+                      onClick={() => remove(d._id, d.title)}
                     >
-                      Inspect
+                      Delete
                     </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {donations.length === 0 && <p className="text-muted">No donations found.</p>}
         </div>
       )}
     </div>

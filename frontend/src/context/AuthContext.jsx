@@ -1,96 +1,121 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { DEMO_USERS } from '../services/mockData';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import api from "../services/api.js";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ecoshare_current_user');
-      return saved ? JSON.parse(saved) : DEMO_USERS.donor; // default to donor for immediate testing
-    } catch {
-      return DEMO_USERS.donor;
-    }
-  });
-
+  const [user, setUser] = useState(null);
+  const [initializing, setInitializing] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (user) {
-      localStorage.setItem('ecoshare_current_user', JSON.stringify(user));
-    } else {
-      localStorage.removeItem('ecoshare_current_user');
-    }
-  }, [user]);
+    let active = true;
+    api
+      .get("/auth/me")
+      .then((response) => {
+        if (active) setUser(response.user);
+      })
+      .catch((requestError) => {
+        if (active && requestError.status !== 401) {
+          setError(requestError.message);
+        }
+      })
+      .finally(() => {
+        if (active) setInitializing(false);
+      });
 
-  const switchDemoRole = (role) => {
-    if (role === 'guest') {
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const login = useCallback(async (credentials) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.post("/auth/login", credentials);
+      setUser(response.user);
+      return response.user;
+    } catch (requestError) {
+      setError(requestError.message);
+      throw requestError;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const register = useCallback(async (formData) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.post("/auth/register", formData);
+      return response;
+    } catch (requestError) {
+      setError(requestError.message);
+      throw requestError;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    let requestError;
+    try {
+      await api.post("/auth/logout");
+    } catch (error) {
+      requestError = error;
+    } finally {
       setUser(null);
-    } else if (DEMO_USERS[role]) {
-      setUser(DEMO_USERS[role]);
     }
-  };
+    if (requestError) throw requestError;
+  }, []);
 
-  const login = async ({ email, password, role = 'donor' }) => {
-    setLoading(true);
-    await new Promise((res) => setTimeout(res, 300)); // smooth transition
-    const matchedUser = DEMO_USERS[role] || {
-      id: `user-${Date.now()}`,
-      name: email.split('@')[0],
-      email,
-      role,
-      organization: `${email.split('@')[0]}'s Organization`,
-    };
-    setUser(matchedUser);
-    setLoading(false);
-    return matchedUser;
-  };
+  const refreshUser = useCallback(async () => {
+    try {
+      const response = await api.get("/auth/me");
+      setUser(response.user);
+      return response.user;
+    } catch (requestError) {
+      if (requestError.status === 401) setUser(null);
+      setError(requestError.message);
+      throw requestError;
+    }
+  }, []);
 
-  const register = async (formData) => {
-    setLoading(true);
-    await new Promise((res) => setTimeout(res, 400));
-    const newUser = {
-      id: `user-${Date.now()}`,
-      name: formData.name || 'New User',
-      email: formData.email,
-      role: formData.role || 'donor',
-      organization: formData.organization || formData.name || 'Organization',
-      phone: formData.phone || '',
-      address: formData.address || 'San Francisco, CA',
-    };
-    setUser(newUser);
-    setLoading(false);
-    return newUser;
-  };
-
-  const logout = () => {
-    setUser(null);
-  };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        role: user ? user.role : 'guest',
-        isAuthenticated: !!user,
-        loading,
-        login,
-        register,
-        logout,
-        switchDemoRole,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      token: null,
+      isAuthenticated: Boolean(user),
+      role: user?.role || null,
+      loading,
+      initializing,
+      error,
+      login,
+      register,
+      logout,
+      refreshUser,
+      session: { user, token: null },
+      signOut: logout,
+    }),
+    [user, loading, initializing, error, login, register, logout, refreshUser]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!context) throw new Error("useAuth must be used inside <AuthProvider>");
   return context;
 }
 
-export default AuthContext;
+export const useSession = useAuth;

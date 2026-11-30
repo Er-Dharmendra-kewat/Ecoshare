@@ -1,25 +1,30 @@
-import React from 'react';
-import { RouterProvider } from './context/RouterContext';
-import { AuthProvider } from './context/AuthContext';
-import Navbar from './components/Navbar';
-import Footer from './components/Footer';
-import AppRoutes from './routes/AppRoutes';
-import './App.css';
+/**
+ * App root — wraps everything in BrowserRouter + AuthProvider.
+ * Bootstrap CSS is imported here so it's available globally.
+ */
+import { RouterProvider } from "./context/RouterContext.jsx";
+import { AuthProvider } from "./context/AuthContext.jsx";
+import { NotificationProvider } from "./context/NotificationContext.jsx";
+import Navbar from "./components/Navbar.jsx";
+import Footer from "./components/Footer.jsx";
+import AppRoutes from "./routes/AppRoutes.jsx";
+import "bootstrap/dist/css/bootstrap.min.css";
+import "./index.css";
 
-function App() {
+export default function App() {
   return (
     <RouterProvider>
       <AuthProvider>
-        <div className="app-container">
-          <Navbar />
-          <main className="main-content">
-            <AppRoutes />
-          </main>
-          <Footer />
-        </div>
+        <NotificationProvider>
+          <div className="d-flex flex-column min-vh-100">
+            <Navbar />
+            <main className="flex-grow-1">
+              <AppRoutes />
+            </main>
+            <Footer />
+          </div>
+        </NotificationProvider>
       </AuthProvider>
     </RouterProvider>
   );
 }
-
-export default App;

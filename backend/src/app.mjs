@@ -1,10 +1,10 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 import config from './config/env.js';
-import connectDB from './config/db.js';
 
 import authRoutes from './routes/authRoutes.js';
 import donationRoutes from './routes/donationRoutes.js';
@@ -18,20 +18,37 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
-// Middleware
-app.use(cors({ origin: config.clientUrl, credentials: true }));
+app.set('trust proxy', config.trustProxy);
+app.use(helmet());
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || config.clientOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      const error = new Error('CORS request blocked by security policy');
+      error.status = 403;
+      return callback(error);
+    },
+    credentials: true,
+  })
+);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve uploaded files statically
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use(
+  '/uploads/donations',
+  express.static(path.resolve(__dirname, 'uploads/donations'))
+);
 
-// Health check route
+// Health check endpoint
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'OK', timestamp: new Date().toISOString() });
 });
 
-// API Routes
+// Mount API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/donations', donationRoutes);
 app.use('/api/ngo', ngoRoutes);
@@ -39,20 +56,17 @@ app.use('/api/pickups', pickupRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Global Error Handler
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(err.status || 500).json({
-    message: err.message || 'Internal Server Error',
+app.use((err, req, res, _next) => {
+  const status = err.status || err.statusCode || 500;
+  const message = status >= 500 ? 'Internal server error' : err.message;
+  if (status >= 500) {
+    console.error('Error encountered:', err);
+  }
+  res.status(status).json({
+    success: false,
+    message,
+    status,
   });
 });
-
-// Connect to Database & Start Server
-if (process.env.NODE_ENV !== 'test') {
-  connectDB().catch((err) => console.error('Database connection failed:', err));
-  app.listen(config.port, () => {
-    console.log(`Server running in ${config.nodeEnv} mode on port ${config.port}`);
-  });
-}
 
 export default app;

@@ -1,134 +1,217 @@
-import React, { useState } from 'react';
-import { useNavigate } from '../../context/RouterContext';
-
-const INITIAL_USERS = [
-  { id: 'u1', name: 'Sarah Chen', email: 'sarah@artisanhearth.com', role: 'donor', organization: 'Artisan Hearth Bakery', status: 'active', joined: '2025-11-04' },
-  { id: 'u2', name: 'Marcus Vance', email: 'marcus@greenearthoutreach.org', role: 'ngo', organization: 'Green Earth Outreach', status: 'active', joined: '2025-10-12' },
-  { id: 'u3', name: 'Elena Rostova', email: 'elena@hopeharvest.org', role: 'ngo', organization: 'Hope & Harvest', status: 'pending', joined: '2026-09-08' },
-  { id: 'u4', name: 'Chef Marco', email: 'marco@baybistro.com', role: 'donor', organization: 'Bay Bistro & Grill', status: 'active', joined: '2026-01-15' },
-  { id: 'u5', name: 'Alex Mercer', email: 'admin@ecoshare.ai', role: 'admin', organization: 'EcoShare Operations', status: 'active', joined: '2025-08-01' },
-];
+/**
+ * ManageUsers — Admin can block, unblock, or delete any user (non-admin).
+ */
+import { useEffect, useState, useCallback } from "react";
+import api from "../../services/api.js";
 
 export default function ManageUsers() {
-  const navigate = useNavigate();
-  const [users, setUsers] = useState(INITIAL_USERS);
-  const [filterRole, setFilterRole] = useState('all');
-  const [search, setSearch] = useState('');
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState(null);
+  const [filterRole, setFilterRole] = useState(""); // "" means all
 
-  const toggleStatus = (id) => {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === id ? { ...u, status: u.status === 'active' ? 'suspended' : 'active' } : u))
+  const fetchUsers = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const url = filterRole ? `/admin/users?role=${filterRole}` : "/admin/users";
+      const res = await api.get(url);
+      // Exclude admin accounts from the display (admins manage themselves via seed)
+      setUsers((res.users || []).filter((u) => u.role !== "admin"));
+    } catch (err) {
+      setError(err.message || "Failed to load users.");
+    } finally {
+      setLoading(false);
+    }
+  }, [filterRole]);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  const handleBlock = async (id) => {
+    if (!window.confirm("Block this user? They will be logged out immediately."))
+      return;
+    setActionLoading(id);
+    try {
+      await api.put(`/admin/users/${id}/block`);
+      setUsers((prev) =>
+        prev.map((u) => (u._id === id ? { ...u, isActive: false } : u))
+      );
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleUnblock = async (id) => {
+    setActionLoading(id);
+    try {
+      await api.put(`/admin/users/${id}/unblock`);
+      setUsers((prev) =>
+        prev.map((u) => (u._id === id ? { ...u, isActive: true } : u))
+      );
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleDelete = async (id, name) => {
+    if (
+      !window.confirm(
+        `Permanently delete ${name}? This cannot be undone.`
+      )
+    )
+      return;
+    setActionLoading(id);
+    try {
+      await api.delete(`/admin/users/${id}`);
+      setUsers((prev) => prev.filter((u) => u._id !== id));
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const roleBadge = (role) => {
+    const colors = { donor: "success", ngo: "primary" };
+    return (
+      <span className={`badge bg-${colors[role] || "secondary"} text-capitalize`}>
+        {role}
+      </span>
     );
   };
 
-  const filtered = users.filter((u) => {
-    const matchesRole = filterRole === 'all' || u.role === filterRole;
-    const matchesSearch =
-      !search ||
-      u.name.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase()) ||
-      u.organization.toLowerCase().includes(search.toLowerCase());
-    return matchesRole && matchesSearch;
-  });
-
   return (
-    <div className="page-container">
-      <div className="page-header">
+    <div className="container py-5">
+      <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
-          <button
-            onClick={() => navigate('/admin/dashboard')}
-            className="btn btn-secondary btn-sm"
-            style={{ marginBottom: '0.75rem' }}
+          <h1 className="h3 fw-bold mb-0">👥 Manage Users</h1>
+          <p className="text-muted mb-0">Block, unblock, or delete accounts</p>
+        </div>
+
+        {/* Role filter */}
+        <div className="d-flex align-items-center gap-2">
+          <select
+            className="form-select form-select-sm"
+            value={filterRole}
+            onChange={(e) => setFilterRole(e.target.value)}
+            aria-label="Filter by role"
           >
-            ← Back to Admin Overview
+            <option value="">All roles</option>
+            <option value="donor">Donors</option>
+            <option value="ngo">NGOs</option>
+          </select>
+          <button
+            className="btn btn-outline-secondary btn-sm"
+            onClick={fetchUsers}
+            disabled={loading}
+          >
+            🔄
           </button>
-          <h1 className="page-title">Manage Users & Partners</h1>
-          <p className="page-subtitle">
-            Search, moderate, and manage access rights for food donors and recipient charities.
-          </p>
         </div>
       </div>
 
-      <div className="filters-bar">
-        <div className="tabs" style={{ borderBottom: 'none' }}>
-          <button
-            className={`tab-button ${filterRole === 'all' ? 'active' : ''}`}
-            onClick={() => setFilterRole('all')}
-          >
-            All Users ({users.length})
-          </button>
-          <button
-            className={`tab-button ${filterRole === 'donor' ? 'active' : ''}`}
-            onClick={() => setFilterRole('donor')}
-          >
-            Donors ({users.filter((u) => u.role === 'donor').length})
-          </button>
-          <button
-            className={`tab-button ${filterRole === 'ngo' ? 'active' : ''}`}
-            onClick={() => setFilterRole('ngo')}
-          >
-            NGOs ({users.filter((u) => u.role === 'ngo').length})
-          </button>
+      {loading && (
+        <div className="text-center py-5">
+          <div className="spinner-border text-success" role="status">
+            <span className="visually-hidden">Loading…</span>
+          </div>
         </div>
+      )}
 
-        <div style={{ minWidth: '240px' }}>
-          <input
-            type="text"
-            placeholder="Search by name, org, email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="form-control"
-            style={{ padding: '0.45rem 0.8rem', fontSize: '0.875rem' }}
-          />
+      {error && (
+        <div className="alert alert-danger" role="alert">
+          {error}
         </div>
-      </div>
+      )}
 
-      <div className="table-container">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Name & Contact</th>
-              <th>Organization</th>
-              <th>Platform Role</th>
-              <th>Member Since</th>
-              <th>Account Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((user) => (
-              <tr key={user.id}>
-                <td>
-                  <strong>{user.name}</strong>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{user.email}</div>
-                </td>
-                <td>{user.organization}</td>
-                <td>
-                  <span className={`badge ${user.role === 'admin' ? 'badge-amber' : user.role === 'ngo' ? 'badge-blue' : 'badge-green'}`}>
-                    {user.role.toUpperCase()}
-                  </span>
-                </td>
-                <td>{user.joined}</td>
-                <td>
-                  <span className={`badge ${user.status === 'active' ? 'badge-green' : 'badge-gray'}`}>
-                    {user.status.toUpperCase()}
-                  </span>
-                </td>
-                <td>
-                  {user.role !== 'admin' && (
-                    <button
-                      onClick={() => toggleStatus(user.id)}
-                      className={`btn btn-sm ${user.status === 'active' ? 'btn-secondary' : 'btn-primary'}`}
-                    >
-                      {user.status === 'active' ? 'Suspend' : 'Activate'}
-                    </button>
-                  )}
-                </td>
+      {!loading && users.length === 0 && !error && (
+        <div className="text-center py-5 text-muted">
+          <div className="display-5 mb-3">🙈</div>
+          <p>No users found.</p>
+        </div>
+      )}
+
+      {!loading && users.length > 0 && (
+        <div className="table-responsive">
+          <table className="table table-hover align-middle">
+            <thead className="table-light">
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Joined</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u._id} className={!u.isActive ? "table-secondary" : ""}>
+                  <td className="fw-semibold">
+                    {u.name}
+                    {u.organizationName && (
+                      <small className="d-block text-muted">
+                        {u.organizationName}
+                      </small>
+                    )}
+                  </td>
+                  <td>{u.email}</td>
+                  <td>{roleBadge(u.role)}</td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        u.isActive ? "bg-success" : "bg-secondary"
+                      }`}
+                    >
+                      {u.isActive ? "Active" : "Blocked"}
+                    </span>
+                  </td>
+                  <td>
+                    <small className="text-muted">
+                      {new Date(u.createdAt).toLocaleDateString()}
+                    </small>
+                  </td>
+                  <td>
+                    <div className="d-flex gap-1 flex-wrap">
+                      {u.isActive ? (
+                        <button
+                          className="btn btn-warning btn-sm"
+                          onClick={() => handleBlock(u._id)}
+                          disabled={actionLoading === u._id}
+                        >
+                          Block
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn-success btn-sm"
+                          onClick={() => handleUnblock(u._id)}
+                          disabled={actionLoading === u._id}
+                        >
+                          Unblock
+                        </button>
+                      )}
+                      <button
+                        className="btn btn-outline-danger btn-sm"
+                        onClick={() => handleDelete(u._id, u.name)}
+                        disabled={actionLoading === u._id}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

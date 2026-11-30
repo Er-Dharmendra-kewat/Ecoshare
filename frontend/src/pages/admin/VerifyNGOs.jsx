@@ -1,156 +1,190 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from '../../context/RouterContext';
-import ngoService from '../../services/ngoService';
+/**
+ * VerifyNGOs — Admin can approve or reject pending NGO registrations.
+ */
+import { useEffect, useState, useCallback } from "react";
+import api, { getAssetUrl } from "../../services/api.js";
 
 export default function VerifyNGOs() {
-  const navigate = useNavigate();
   const [ngos, setNgos] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [actionLoading, setActionLoading] = useState(null); // id of the row being processed
 
-  const fetchNgos = async () => {
+  const fetchPending = useCallback(async () => {
     setLoading(true);
-    const data = await ngoService.getAllNGOs();
-    setNgos(data);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchNgos();
+    setError("");
+    try {
+      const res = await api.get("/admin/ngos/pending");
+      setNgos(res.ngos || []);
+    } catch (err) {
+      setError(err.message || "Failed to load pending NGOs.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleVerify = async (ngoId, isApproved) => {
-    await ngoService.verifyNGO(ngoId, isApproved);
-    fetchNgos();
+  useEffect(() => {
+    fetchPending();
+  }, [fetchPending]);
+
+  const handleApprove = async (id) => {
+    if (!window.confirm("Approve this NGO application?")) return;
+    setActionLoading(id);
+    setError("");
+    setSuccess("");
+    try {
+      const res = await api.put(`/admin/ngos/${id}/approve`);
+      setNgos((prev) => prev.filter((n) => n._id !== id));
+      setSuccess(res.message || "NGO approved successfully.");
+    } catch (err) {
+      setError(err.message || "Approve failed.");
+    } finally {
+      setActionLoading(null);
+    }
   };
 
-  const pendingList = ngos.filter((n) => !n.verified);
-  const verifiedList = ngos.filter((n) => n.verified);
+  const handleReject = async (id) => {
+    const reason = window.prompt(
+      "Optional: Enter a reason for rejection (shown to the NGO):"
+    );
+    if (reason === null) return; // user pressed Cancel
+    setActionLoading(id);
+    setError("");
+    setSuccess("");
+    try {
+      const res = await api.put(`/admin/ngos/${id}/reject`, { reason });
+      setNgos((prev) => prev.filter((n) => n._id !== id));
+      setSuccess(res.message || "NGO rejected.");
+    } catch (err) {
+      setError(err.message || "Reject failed.");
+    } finally {
+      setActionLoading(null);
+    }
+  };
 
   return (
-    <div className="page-container">
-      <div className="page-header">
+    <div className="container py-5">
+      <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
-          <button
-            onClick={() => navigate('/admin/dashboard')}
-            className="btn btn-secondary btn-sm"
-            style={{ marginBottom: '0.75rem' }}
-          >
-            ← Back to Admin Overview
-          </button>
-          <h1 className="page-title">NGO Partner Verification Queue</h1>
-          <p className="page-subtitle">
-            Audit non-profit tax credentials, health permits, and refrigerated cold-chain capabilities.
-          </p>
+          <h1 className="h3 fw-bold mb-0">🔎 Verify NGOs</h1>
+          <p className="text-muted mb-0">Review pending NGO registrations</p>
         </div>
+        <button
+          className="btn btn-outline-secondary btn-sm"
+          onClick={fetchPending}
+          disabled={loading}
+        >
+          🔄 Refresh
+        </button>
       </div>
 
-      {/* Pending Applications Section */}
-      <div>
-        <h2 style={{ fontSize: '1.35rem', fontWeight: 800, marginBottom: '1rem' }}>
-          Pending Applications ({pendingList.length})
-        </h2>
-
-        {loading ? (
-          <p style={{ color: 'var(--text-muted)' }}>Loading verification records...</p>
-        ) : pendingList.length === 0 ? (
-          <div className="card" style={{ textAlign: 'center', padding: '2.5rem', background: '#ecfdf5' }}>
-            <p style={{ color: '#065f46', fontWeight: 700 }}>
-              ✓ All NGO accreditation applications are currently up to date!
-            </p>
+      {/* Loading */}
+      {loading && (
+        <div className="text-center py-5">
+          <div className="spinner-border text-success" role="status">
+            <span className="visually-hidden">Loading…</span>
           </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {pendingList.map((ngo) => (
-              <div key={ngo.id} className="card" style={{ borderLeft: '4px solid #f59e0b' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
-                  <div>
-                    <span className="badge badge-amber" style={{ marginBottom: '0.5rem' }}>Pending Audit</span>
-                    <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>{ngo.name}</h3>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                      Contact: <strong>{ngo.contactPerson}</strong> ({ngo.email})
-                    </p>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-main)', marginTop: '0.25rem' }}>
-                      Registration ID: <code>{ngo.registrationNumber}</code> • Service Area: {ngo.serviceArea}
-                    </p>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                      Transport Capability: {ngo.vehicleTypes?.join(', ') || 'Standard vehicles'}
-                    </p>
-                    {ngo.documents && (
-                      <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem' }}>
-                        {ngo.documents.map((doc, idx) => (
-                          <span key={idx} style={{ fontSize: '0.75rem', background: 'var(--bg-main)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
-                            📄 {doc}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+        </div>
+      )}
 
-                  <div style={{ display: 'flex', gap: '0.75rem' }}>
-                    <button
-                      onClick={() => handleVerify(ngo.id, true)}
-                      className="btn btn-primary btn-sm"
-                    >
-                      ✓ Approve & Verify
-                    </button>
-                    <button
-                      onClick={() => handleVerify(ngo.id, false)}
-                      className="btn btn-secondary btn-sm"
-                      style={{ color: 'var(--danger)' }}
-                    >
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {/* Error */}
+      {error && (
+        <div className="alert alert-danger" role="alert">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="alert alert-success" role="status">
+          {success}
+        </div>
+      )}
 
-      {/* Verified List */}
-      <div style={{ marginTop: '2rem' }}>
-        <h2 style={{ fontSize: '1.35rem', fontWeight: 800, marginBottom: '1rem' }}>
-          Accredited Active NGOs ({verifiedList.length})
-        </h2>
+      {/* Empty state */}
+      {!loading && !error && ngos.length === 0 && (
+        <div className="text-center py-5 text-muted">
+          <div className="display-5 mb-3">🎉</div>
+          <p className="fs-5">No pending NGO applications. All caught up!</p>
+        </div>
+      )}
 
-        <div className="table-container">
-          <table className="data-table">
-            <thead>
+      {/* Table */}
+      {!loading && ngos.length > 0 && (
+        <div className="table-responsive">
+          <table className="table table-hover align-middle">
+            <thead className="table-light">
               <tr>
                 <th>Organization</th>
-                <th>Primary Contact</th>
-                <th>Registration #</th>
-                <th>Service Area</th>
-                <th>Status</th>
-                <th>Action</th>
+                <th>Contact</th>
+                <th>Reg. Number</th>
+                <th>Document</th>
+                <th>Registered</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {verifiedList.map((ngo) => (
-                <tr key={ngo.id}>
-                  <td><strong>{ngo.name}</strong></td>
-                  <td>{ngo.contactPerson} ({ngo.email})</td>
-                  <td><code>{ngo.registrationNumber}</code></td>
-                  <td>{ngo.serviceArea}</td>
+              {ngos.map((ngo) => (
+                <tr key={ngo._id}>
                   <td>
-                    <span className="badge badge-green">✓ Accredited</span>
+                    <p className="fw-semibold mb-0">{ngo.organizationName}</p>
+                    {ngo.description && (
+                      <small className="text-muted">{ngo.description}</small>
+                    )}
                   </td>
                   <td>
-                    <button
-                      onClick={() => handleVerify(ngo.id, false)}
-                      className="btn btn-secondary btn-sm"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      Revoke
-                    </button>
+                    <p className="mb-0">{ngo.name}</p>
+                    <small className="text-muted">{ngo.email}</small>
+                    {ngo.phone && <small className="d-block text-muted">{ngo.phone}</small>}
+                  </td>
+                  <td>
+                    <code>{ngo.registrationNumber}</code>
+                  </td>
+                  <td>
+                    {ngo.registrationDocumentUrl ? (
+                      <a
+                        href={getAssetUrl(ngo.registrationDocumentUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View document
+                      </a>
+                    ) : (
+                      <span className="text-muted">Not uploaded</span>
+                    )}
+                  </td>
+                  <td>
+                    <small className="text-muted">
+                      {new Date(ngo.createdAt).toLocaleDateString()}
+                    </small>
+                  </td>
+                  <td>
+                    <div className="d-flex gap-2">
+                      <button
+                        className="btn btn-success btn-sm"
+                        onClick={() => handleApprove(ngo._id)}
+                        disabled={actionLoading === ngo._id}
+                      >
+                        {actionLoading === ngo._id ? (
+                          <span className="spinner-border spinner-border-sm" />
+                        ) : (
+                          "✓ Approve"
+                        )}
+                      </button>
+                      <button
+                        className="btn btn-outline-danger btn-sm"
+                        onClick={() => handleReject(ngo._id)}
+                        disabled={actionLoading === ngo._id}
+                      >
+                        ✗ Reject
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
+      )}
     </div>
   );
 }

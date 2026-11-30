@@ -1,4 +1,3 @@
-import React from 'react';
 import { Link } from '../context/RouterContext';
 
 export default function About() {
