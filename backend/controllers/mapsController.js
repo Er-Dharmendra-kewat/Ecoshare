@@ -54,28 +54,91 @@ export const geocodeAddress = async (req, res, next) => {
 
 const googleTravel = async (origin, destination) => {
   const key = process.env.GOOGLE_MAPS_SERVER_KEY;
-  if (!key) return null;
+  if (!key) return { travel: null, failureStatus: "KEY_NOT_CONFIGURED" };
 
-  const origins = `${origin[1]},${origin[0]}`;
-  const destinations = `${destination[1]},${destination[0]}`;
-  const url =
-    "https://maps.googleapis.com/maps/api/distancematrix/json" +
-    `?origins=${encodeURIComponent(origins)}` +
-    `&destinations=${encodeURIComponent(destinations)}` +
-    "&mode=driving&key=" +
-    encodeURIComponent(key);
+  const response = await fetch(
+    "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix",
+    {
+      method: "POST",
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": key,
+        "X-Goog-FieldMask":
+          "originIndex,destinationIndex,duration,distanceMeters,status,condition",
+      },
+      body: JSON.stringify({
+        origins: [
+          {
+            waypoint: {
+              location: {
+                latLng: { latitude: origin[1], longitude: origin[0] },
+              },
+            },
+          },
+        ],
+        destinations: [
+          {
+            waypoint: {
+              location: {
+                latLng: {
+                  latitude: destination[1],
+                  longitude: destination[0],
+                },
+              },
+            },
+          },
+        ],
+        travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_AWARE",
+        departureTime: new Date().toISOString(),
+        trafficModel: "BEST_GUESS",
+      }),
+    }
+  );
+  const data = await response.json().catch(() => ({}));
+  const element = Array.isArray(data)
+    ? data.find((item) => item.originIndex === 0 && item.destinationIndex === 0)
+    : null;
+  const routeStatusCode = element?.status?.code;
+  if (
+    !response.ok ||
+    !element ||
+    element.condition !== "ROUTE_EXISTS" ||
+    (routeStatusCode != null && routeStatusCode !== 0)
+  ) {
+    const failureStatus =
+      data?.error?.status ||
+      (response.status === 403
+        ? "PERMISSION_DENIED"
+        : response.status === 401
+          ? "UNAUTHENTICATED"
+          : routeStatusCode != null && routeStatusCode !== 0
+            ? `ROUTE_ERROR_${routeStatusCode}`
+            : element?.condition || `HTTP_${response.status}`);
+    console.warn("Google Routes API did not return a route:", {
+      httpStatus: response.status,
+      status: data?.error?.status || "UNKNOWN",
+      elementStatus: element?.condition || "UNKNOWN",
+    });
+    return { travel: null, failureStatus };
+  }
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  const data = await response.json();
-  const element = data?.rows?.[0]?.elements?.[0];
-  if (!element || element.status !== "OK") return null;
+  const durationSeconds = Number.parseFloat(element.duration);
+  if (!Number.isFinite(durationSeconds) || !Number.isFinite(element.distanceMeters)) {
+    console.warn("Google Routes API returned invalid distance or duration values.");
+    return { travel: null, failureStatus: "INVALID_RESPONSE" };
+  }
 
   return {
-    provider: "google",
-    distanceMeters: element.distance.value,
-    distanceText: element.distance.text,
-    durationSeconds: element.duration.value,
-    durationText: element.duration.text,
+    travel: {
+      provider: "google",
+      distanceMeters: element.distanceMeters,
+      distanceText: formatDistance(element.distanceMeters),
+      durationSeconds,
+      durationText: formatDuration(durationSeconds),
+    },
+    failureStatus: null,
   };
 };
 
@@ -124,10 +187,14 @@ export const getTravelInfo = async (req, res, next) => {
     }
 
     let travel = null;
+    let googleFailureStatus = null;
     try {
-      travel = await googleTravel(origin, dest);
+      const result = await googleTravel(origin, dest);
+      travel = result.travel;
+      googleFailureStatus = result.failureStatus;
     } catch (err) {
-      console.warn("Google Distance Matrix failed:", err.message);
+      console.warn("Google Routes API failed:", err.message);
+      googleFailureStatus = "NETWORK_ERROR";
     }
 
     if (!travel) {
@@ -135,6 +202,7 @@ export const getTravelInfo = async (req, res, next) => {
       const seconds = estimateDurationSeconds(meters);
       travel = {
         provider: "estimate",
+        googleFailureStatus,
         distanceMeters: meters,
         distanceText: formatDistance(meters),
         durationSeconds: seconds,

@@ -33,7 +33,7 @@ Ecoshare-ai/
 - OpenAI API key for photo analysis and natural-language search
 - Google Maps browser key and server key for all map features
 
-The app starts without OpenAI or Maps keys, but those features return a clear configuration error or use the documented travel estimate. SMTP is only needed for password-reset emails; users can sign in immediately after registration. NGOs still need admin approval before using NGO features.
+The app starts without OpenAI or Maps keys, but those features return a clear configuration error or use the documented travel estimate. For live routing and address lookup, enable billing and the Google Maps Routes API and Geocoding API for the project that owns `GOOGLE_MAPS_SERVER_KEY`; allow both APIs in the server key restrictions. Distance Matrix API (Legacy) is no longer available to enable for new Cloud projects. SMTP is only needed for password-reset emails; users can sign in immediately after registration. NGOs still need admin approval before using NGO features.
 
 ## 1. Configure and run the backend
 
@@ -64,7 +64,7 @@ Important backend variables:
 | `CLIENT_URL` | Allowed frontend origin(s), comma-separated |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Initial admin seed |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Vision analysis and NGO search filters; model defaults to `gpt-4o` |
-| `GOOGLE_MAPS_SERVER_KEY` | Server-side Geocoding and Distance Matrix |
+| `GOOGLE_MAPS_SERVER_KEY` | Server-side Routes API and Geocoding |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Gmail verification and password-reset email |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`, `SMTP_FROM` | Alternative SMTP provider |
 
@@ -168,9 +168,9 @@ cd frontend && npm run build
 
 ## Deployment notes
 
-- Use MongoDB Atlas, HTTPS, a production `CLIENT_URL`, and `NODE_ENV=production`.
+- Use MongoDB Atlas, HTTPS, a production `CLIENT_URL` (for example, `https://ecoshare-frontend.vercel.app`), and `NODE_ENV=production`.
 - Configure all SMTP, OpenAI, and Google Maps credentials as backend environment variables.
-- Host `frontend/dist` after `npm run build`; set `VITE_API_BASE_URL` to the deployed API.
+- Host `frontend/dist` after `npm run build`; set the Vercel `VITE_API_BASE_URL` to the deployed backend URL ending in `/api`. The frontend's localhost fallback is for local development only.
 - With a cross-site frontend/API deployment, the auth cookie is `Secure` and `SameSite=None`; keep the backend origin allowlist narrow.
 - Restrict Google keys by API and origin/IP, and monitor billable OpenAI/Maps usage.
 - Never commit `.env` files or use real secrets in README examples.

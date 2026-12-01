@@ -191,7 +191,24 @@ export default function NGODonationDetails() {
               <div className="alert alert-success py-2">
                 <strong>{travel.distanceText}</strong> · {travel.durationText}
                 {travel.provider === "estimate" && (
-                  <span className="small d-block">Straight-line estimate (add GOOGLE_MAPS_SERVER_KEY for live traffic).</span>
+                  <span className="small d-block">
+                    {[
+                      "PERMISSION_DENIED",
+                      "UNAUTHENTICATED",
+                      "REQUEST_DENIED",
+                      "API_KEY_INVALID",
+                    ].includes(travel.googleFailureStatus)
+                      ? "Google denied the server key. Check that Routes API and billing are enabled, and that this key is not restricted to browser referrers."
+                      : ["RESOURCE_EXHAUSTED", "OVER_QUERY_LIMIT"].includes(
+                            travel.googleFailureStatus
+                          )
+                        ? "Google Maps quota or rate limit was reached. Check the project's quota and billing."
+                        : travel.googleFailureStatus === "KEY_NOT_CONFIGURED"
+                          ? "Google Maps server key is not loaded. Set GOOGLE_MAPS_SERVER_KEY in backend/.env and restart the backend."
+                          : travel.googleFailureStatus === "NETWORK_ERROR"
+                            ? "The backend could not reach Google Maps. Check the backend network and logs."
+                            : `Straight-line estimate; Google Routes API did not return a route (${travel.googleFailureStatus || "unknown status"}). Check the backend log and Maps configuration.`}
+                  </span>
                 )}
               </div>
             )}
