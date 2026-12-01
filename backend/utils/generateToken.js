@@ -26,23 +26,23 @@ export const generateToken = (user) => {
  * Attach the signed JWT as an httpOnly cookie on the response.
  * Supporting both httpOnly cookies and Bearer headers lets browser and API clients work cleanly.
  */
-export const setTokenCookie = (res, token) => {
-  const isProduction = process.env.NODE_ENV === "production";
-
-  res.cookie("token", token, {
+const getCookieSecurityOptions = (origin) => {
+  const secure =
+    process.env.NODE_ENV === "production" || origin?.startsWith("https://") === true;
+  return {
     httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? "none" : "lax",
+    secure,
+    sameSite: secure ? "none" : "lax",
+  };
+};
+
+export const setTokenCookie = (res, token, origin) => {
+  res.cookie("token", token, {
+    ...getCookieSecurityOptions(origin),
     maxAge: COOKIE_MAX_AGE_MS,
   });
 };
 
-export const clearTokenCookie = (res) => {
-  const isProduction = process.env.NODE_ENV === "production";
-
-  res.clearCookie("token", {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? "none" : "lax",
-  });
+export const clearTokenCookie = (res, origin) => {
+  res.clearCookie("token", getCookieSecurityOptions(origin));
 };

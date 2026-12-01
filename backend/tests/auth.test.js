@@ -160,7 +160,14 @@ test("verified login sets an httpOnly cookie and never returns the JWT body", as
   try {
     await withAccountLookup(account, async () => {
       await login(
-        { body: { email: "donor@example.com", password: "example-password" } },
+        {
+          body: { email: "donor@example.com", password: "example-password" },
+          get(name) {
+            return name === "origin"
+              ? "https://ecoshare-frontend.vercel.app"
+              : undefined;
+          },
+        },
         response,
         (error) => {
           throw error;
@@ -170,6 +177,8 @@ test("verified login sets an httpOnly cookie and never returns the JWT body", as
 
     assert.equal(response.statusCode, 200);
     assert.equal(response.cookieOptions.httpOnly, true);
+    assert.equal(response.cookieOptions.secure, true);
+    assert.equal(response.cookieOptions.sameSite, "none");
     assert.equal("token" in response.body, false);
   } finally {
     if (originalSecret === undefined) delete process.env.JWT_SECRET;

@@ -164,7 +164,7 @@ export const login = async (req, res, next) => {
         message: "Your account has been blocked by an administrator.",
       });
     }
-    setTokenCookie(res, generateToken(user));
+    setTokenCookie(res, generateToken(user), req.get?.("origin"));
 
     return res.status(200).json({
       success: true,
@@ -179,8 +179,8 @@ export const login = async (req, res, next) => {
 export const getMe = async (req, res) =>
   res.status(200).json({ success: true, user: req.user });
 
-export const logout = async (_req, res) => {
-  clearTokenCookie(res);
+export const logout = async (req, res) => {
+  clearTokenCookie(res, req.get?.("origin"));
   return res.status(200).json({
     success: true,
     message: "Logged out successfully.",
@@ -213,7 +213,7 @@ export const changePassword = async (req, res, next) => {
     }
     user.passwordChangedAt = new Date();
     await user.save();
-    clearTokenCookie(res);
+    clearTokenCookie(res, req.get?.("origin"));
 
     return res.status(200).json({
       success: true,
