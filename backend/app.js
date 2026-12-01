@@ -11,6 +11,7 @@ import mapsRoutes from "./routes/mapsRoutes.js";
 import { notFound } from "./middleware/notFound.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { protectCookieRequests } from "./middleware/csrfOriginMiddleware.js";
+import { isAllowedClientOrigin } from "./utils/clientOrigins.js";
 
 const app = express();
 
@@ -20,13 +21,8 @@ app.use(helmet());
 app.use(
   cors({
     origin: (origin, callback) => {
-      const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean);
-
       // Allow tools like Postman/curl (no Origin header) and configured frontend URLs
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin || isAllowedClientOrigin(origin)) {
         return callback(null, true);
       }
       const err = new Error(`CORS blocked for origin: ${origin}`);

@@ -171,7 +171,7 @@ cd frontend && npm run build
 - Use MongoDB Atlas, HTTPS, a production `CLIENT_URL` (for example, `https://ecoshare-frontend.vercel.app`), and `NODE_ENV=production`.
 - Configure all SMTP, OpenAI, and Google Maps credentials as backend environment variables.
 - Host `frontend/dist` after `npm run build`; set the Vercel `VITE_API_BASE_URL` to the deployed backend URL ending in `/api`. The frontend's localhost fallback is for local development only.
-- Add each Vercel preview deployment origin to the backend's comma-separated `CLIENT_URL`; preview URLs differ from the production domain.
+- EcoShare Vercel preview origins matching this project's deployment hostname are allowed automatically; configure the production frontend origin in `CLIENT_URL`.
 - With a cross-site frontend/API deployment, the auth cookie is `Secure` and `SameSite=None`; keep the backend origin allowlist narrow.
 - Restrict Google keys by API and origin/IP, and monitor billable OpenAI/Maps usage.
 - Never commit `.env` files or use real secrets in README examples.

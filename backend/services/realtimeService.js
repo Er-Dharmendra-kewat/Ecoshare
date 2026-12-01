@@ -1,6 +1,7 @@
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import { findAccountById } from "./accountService.js";
+import { isAllowedClientOrigin } from "../utils/clientOrigins.js";
 
 let io;
 
@@ -14,13 +15,12 @@ const readCookie = (cookieHeader, name) => {
 };
 
 export const initializeRealtime = (httpServer) => {
-  const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
   io = new Server(httpServer, {
-    cors: { origin: allowedOrigins, credentials: true },
+    cors: {
+      origin: (origin, callback) =>
+        callback(null, !origin || isAllowedClientOrigin(origin)),
+      credentials: true,
+    },
   });
 
   io.use(async (socket, next) => {
